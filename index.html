@@ -1,0 +1,1445 @@
+```html
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RETRO DOT-EATER 1980</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #06060b;
+      --maze-blue: #2121de;
+      --maze-glow: #4242ff;
+      --pac-yellow: #ffff00;
+      --dot-peach: #ffb8ae;
+      --ghost-red: #ff0000;
+      --ghost-pink: #ffb8ff;
+      --ghost-cyan: #00ffff;
+      --ghost-orange: #ffb852;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    body {
+      margin: 0;
+      background: radial-gradient(circle at top, #13132b 0%, #050509 70%);
+      color: #f8fafc;
+      font-family: 'Noto Sans JP', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      overflow-x: hidden;
+    }
+
+    .arcade-font {
+      font-family: 'Press Start 2P', monospace;
+    }
+
+    /* CRT走査線風の微細な質感 */
+    .crt-overlay {
+      position: relative;
+      overflow: hidden;
+    }
+    .crt-overlay::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.12) 0px,
+        rgba(0, 0, 0, 0.12) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: #000000;
+      image-rendering: pixelated;
+    }
+
+    /* アーケードボタンの立体感 */
+    .arcade-btn {
+      transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+    }
+    .arcade-btn:active {
+      transform: translateY(2px) scale(0.97);
+    }
+
+    /* スマホ用十字キー */
+    .dpad-btn {
+      background: linear-gradient(145deg, #252542, #151526);
+      border: 2px solid #3f3f70;
+      box-shadow: 0 4px 0 #0c0c18, inset 0 1px 0 rgba(255,255,255,0.12);
+      touch-action: manipulation;
+    }
+    .dpad-btn:active, .dpad-btn.active {
+      background: linear-gradient(145deg, #353566, #202040);
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #0c0c18;
+      border-color: #60a5fa;
+    }
+
+    /* カスタムトグル */
+    .toggle-pill[data-active="true"] {
+      background: #1d4ed8;
+      border-color: #60a5fa;
+      color: #fff;
+      box-shadow: 0 0 10px rgba(59, 130, 246, 0.5);
+    }
+  </style>
+</head>
+<body class="py-3 px-2 sm:py-5">
+
+  <!-- メイン筐体コンテナ -->
+  <div class="w-full max-w-[500px] flex flex-col gap-2.5">
+
+    <!-- タイトル＆ユーティリティバー -->
+    <header class="flex items-center justify-between gap-2 px-1">
+      <div class="flex items-center gap-2">
+        <span class="inline-block w-3 h-3 rounded-full bg-yellow-400 shadow-[0_0_8px_#facc15]"></span>
+        <h1 class="arcade-font text-[11px] sm:text-xs tracking-wider text-yellow-300">DOT-EATER 1980</h1>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="btnSound" data-active="true" class="toggle-pill arcade-btn text-[10px] sm:text-xs font-bold px-2.5 py-1.5 rounded-lg border border-slate-600 bg-slate-800/90 text-slate-300 flex items-center gap-1">
+          <span id="soundIcon">🔊</span><span>音</span>
+        </button>
+        <button id="btnTargetViz" data-active="false" class="toggle-pill arcade-btn text-[10px] sm:text-xs font-bold px-2.5 py-1.5 rounded-lg border border-slate-600 bg-slate-800/90 text-slate-300 flex items-center gap-1" title="4匹のゴーストの目標タイルを表示">
+          <span>🎯</span><span>AI可視化</span>
+        </button>
+        <button id="btnInfo" class="arcade-btn text-[10px] sm:text-xs font-bold px-2.5 py-1.5 rounded-lg border border-slate-600 bg-slate-800/90 text-slate-200 hover:bg-slate-700">
+          解説
+        </button>
+      </div>
+    </header>
+
+    <!-- アーケード画面フレーム -->
+    <div class="rounded-2xl p-2 sm:p-3 bg-gradient-to-b from-slate-800 via-slate-900 to-black border-2 border-slate-700 shadow-[0_12px_40px_rgba(0,0,0,0.85)]">
+
+      <!-- 上部スコアパネル -->
+      <div class="flex items-end justify-between px-2 pb-1.5 arcade-font text-[10px] sm:text-[11px] leading-tight">
+        <div class="w-1/3">
+          <div class="text-white animate-pulse" id="label1UP">1UP</div>
+          <div class="text-slate-100 mt-1" id="scoreEl">00</div>
+        </div>
+        <div class="w-1/3 text-center">
+          <div class="text-red-500">HIGH SCORE</div>
+          <div class="text-slate-100 mt-1" id="highScoreEl">00</div>
+        </div>
+        <div class="w-1/3 text-right">
+          <div class="text-cyan-300 text-[9px]">MODE</div>
+          <div class="text-amber-300 mt-1 text-[9px]" id="modeEl">SCATTER</div>
+        </div>
+      </div>
+
+      <!-- ゲームキャンバス（CRT風） -->
+      <div class="crt-overlay rounded-xl border-2 border-blue-900/70 bg-black relative">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- スタート / ゲームオーバー / クリア オーバーレイ -->
+        <div id="overlay" class="absolute inset-0 bg-black/75 flex flex-col items-center justify-center p-4 text-center z-20 rounded-xl backdrop-blur-[1px]">
+          <div id="overlayTitle" class="arcade-font text-lg sm:text-xl text-yellow-400 tracking-widest drop-shadow-[0_0_12px_rgba(250,204,21,0.7)] mb-2">
+            DOT-EATER
+          </div>
+          <p id="overlaySub" class="text-xs sm:text-sm text-cyan-200 mb-4 max-w-xs leading-relaxed">
+            1980年アーケード仕様を再現した迷路ゲーム。<br>
+            4匹のゴーストの性格を見切って全ドットを回収しよう！
+          </p>
+          <button id="btnStart" class="arcade-btn arcade-font text-xs sm:text-sm bg-gradient-to-b from-yellow-300 to-amber-500 text-black px-6 py-3 rounded-xl border-b-4 border-amber-700 shadow-[0_0_20px_rgba(250,204,21,0.45)] hover:brightness-110">
+            GAME START
+          </button>
+          <div class="mt-4 text-[10px] sm:text-xs text-slate-400">
+            矢印キー / WASD / スワイプ / 下の十字キー
+          </div>
+        </div>
+      </div>
+
+      <!-- 下部ステータスバー（残機・フルーツ） -->
+      <div class="flex items-center justify-between px-2 pt-2 min-h-[28px]">
+        <div id="livesContainer" class="flex items-center gap-1.5" aria-label="残りライフ"></div>
+        <div class="flex items-center gap-2">
+          <span class="arcade-font text-[9px] text-slate-400">STG <span id="levelEl" class="text-white">1</span></span>
+          <div id="fruitsContainer" class="flex items-center gap-1" aria-label="ステージフルーツ"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- スマホ・タブレット用タッチ十字キー -->
+    <div class="grid grid-cols-3 gap-2 w-48 mx-auto pt-1 sm:w-52">
+      <div></div>
+      <button class="dpad-btn rounded-xl h-12 flex items-center justify-center text-cyan-200 text-xl" data-dir="up" aria-label="上">▲</button>
+      <div></div>
+      <button class="dpad-btn rounded-xl h-12 flex items-center justify-center text-cyan-200 text-xl" data-dir="left" aria-label="左">◀</button>
+      <button class="dpad-btn rounded-xl h-12 flex items-center justify-center text-cyan-200 text-xl" data-dir="down" aria-label="下">▼</button>
+      <button class="dpad-btn rounded-xl h-12 flex items-center justify-center text-cyan-200 text-xl" data-dir="right" aria-label="右">▶</button>
+    </div>
+
+    <!-- 解説パネル（開閉式） -->
+    <section id="infoPanel" class="hidden rounded-2xl bg-slate-900/95 border border-slate-700 p-3.5 text-xs leading-relaxed text-slate-200 shadow-xl">
+      <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-700">
+        <h2 class="font-bold text-yellow-300 text-sm">再現されている1980年アーケード仕様</h2>
+        <button id="btnCloseInfo" class="text-slate-400 hover:text-white text-sm px-2">✕</button>
+      </div>
+      <ul class="space-y-1.5">
+        <li><span class="font-bold text-red-400">● アカベエ（赤）</span>：プレイヤーの現在地を直接追跡。残りドットが減ると2段階加速（クルーズ・エルロイ）。</li>
+        <li><span class="font-bold text-pink-300">● ピンキー（桃）</span>：進行方向の<strong>4マス先</strong>を狙う待ち伏せ型。<span class="text-amber-300">上向き時だけ左にも4マスズレる</span>有名なバグを再現。</li>
+        <li><span class="font-bold text-cyan-300">● アオスケ（青）</span>：プレイヤー2マス先とアカベエの位置を結ぶベクトルを2倍にして狙う挟み込み型。</li>
+        <li><span class="font-bold text-orange-300">● グズタ（橙）</span>：距離が8マス以上なら追い、8マス未満に近づくと左下コーナーへ戻る気まぐれ型。</li>
+        <li><span class="font-bold text-blue-300">● 盤面ルール</span>：通常時の「上へ曲がれないゾーン（ノーアップゾーン）」、左右ワープトンネルでのゴースト減速、ドット取得時のわずかな減速感、切替時の反転挙動を実装。</li>
+        <li><span class="font-bold text-emerald-300">● AI可視化</span>：画面右上の「🎯 AI可視化」をONにすると、各ゴーストが狙っているターゲットタイルとノーアップゾーン（赤線）を確認できます。</li>
+      </ul>
+    </section>
+
+  </div>
+
+  <script>
+    /**
+     * 1980年アーケード版パックマン風 ドットイート迷路ゲーム
+     * 横28 × 縦31 タイルグリッド
+     */
+    (() => {
+      // ==========================================
+      // 1. 迷路定義 (28列 × 31行)
+      // # = 壁, . = 通常ドット, o = パワーエサ, - = 巣の扉, ' ' = 通路/空白, T = ワープトンネル
+      // ==========================================
+      const MAZE_TEMPLATE = [
+        "############################",
+        "#............##............#",
+        "#.####.#####.##.#####.####.#",
+        "#o####.#####.##.#####.####o#",
+        "#.####.#####.##.#####.####.#",
+        "#..........................#",
+        "#.####.##.########.##.####.#",
+        "#.####.##.########.##.####.#",
+        "#......##....##....##......#",
+        "######.##### ## #####.######",
+        "     #.##### ## #####.#     ",
+        "     #.##          ##.#     ",
+        "     #.## ###--### ##.#     ",
+        "######.## #      # ##.######",
+        "TTTTTT.   #      #   .TTTTTT",
+        "######.## #      # ##.######",
+        "     #.## ######## ##.#     ",
+        "     #.##          ##.#     ",
+        "     #.## ######## ##.#     ",
+        "######.## ######## ##.######",
+        "#............##............#",
+        "#.####.#####.##.#####.####.#",
+        "#.####.#####.##.#####.####.#",
+        "#o..##.......  .......##..o#",
+        "###.##.##.########.##.##.###",
+        "###.##.##.########.##.##.###",
+        "#......##....##....##......#",
+        "#.##########.##.##########.#",
+        "#.##########.##.##########.#",
+        "#..........................#",
+        "############################"
+      ];
+
+      const COLS = 28;
+      const ROWS = 31;
+
+      // 方向定義 (アーケード版の優先順位: 上, 左, 下, 右)
+      const DIRS = {
+        up:    { x: 0,  y: -1, name: 'up' },
+        left:  { x: -1, y: 0,  name: 'left' },
+        down:  { x: 0,  y: 1,  name: 'down' },
+        right: { x: 1,  y: 0,  name: 'right' }
+      };
+      const DIR_ORDER = [DIRS.up, DIRS.left, DIRS.down, DIRS.right];
+
+      function isOpposite(d1, d2) {
+        return d1 && d2 && d1.x === -d2.x && d1.y === -d2.y;
+      }
+
+      // 通常時にゴーストが上へ曲がれないゾーン（ノーアップゾーン）
+      const NO_UP_ZONES = new Set([
+        "12,11", "15,11",
+        "12,23", "15,23"
+      ]);
+
+      // ステージごとのボーナスアイテム定義
+      const FRUITS = [
+        { name: 'cherry',     color: '#ff2244', score: 100,  emoji: '🍒' },
+        { name: 'strawberry', color: '#ff3366', score: 300,  emoji: '🍓' },
+        { name: 'orange',     color: '#ff9900', score: 500,  emoji: '🍊' },
+        { name: 'orange',     color: '#ff9900', score: 500,  emoji: '🍊' },
+        { name: 'apple',      color: '#ff1122', score: 700,  emoji: '🍎' },
+        { name: 'apple',      color: '#ff1122', score: 700,  emoji: '🍎' },
+        { name: 'melon',      color: '#22ee55', score: 1000, emoji: '🍈' },
+        { name: 'melon',      color: '#22ee55', score: 1000, emoji: '🍈' },
+        { name: 'key',        color: '#38bdf8', score: 2000, emoji: '🔑' }
+      ];
+
+      // ==========================================
+      // 2. Web Audio API レトロ・サウンドエンジン
+      // 1980年ナムコ風の波形メモリ音源（三角波・カスタム周期波形）
+      // ==========================================
+      class RetroAudio {
+        constructor() {
+          this.ctx = null;
+          this.enabled = true;
+          this.wakaToggle = false;
+          this.wave = null;
+          this.sirenOsc = null;
+          this.sirenGain = null;
+          this.sirenMode = null; // 'normal' | 'fright' | 'eyes' | null
+        }
+
+        init() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            this.ctx = new AudioCtx();
+            // 少し丸みのある波形メモリ音源風の周期波形
+            const real = new Float32Array([0, 0.9, 0.25, 0.35, 0.1, 0.15, 0.05]);
+            const imag = new Float32Array(real.length);
+            this.wave = this.ctx.createPeriodicWave(real, imag);
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+
+        setEnabled(flag) {
+          this.enabled = flag;
+          if (!flag) this.stopSiren();
+        }
+
+        playTone(freq, duration, startTime = 0, gainVal = 0.09, type = 'custom', slideTo = null) {
+          if (!this.enabled || !this.ctx) return;
+          const now = this.ctx.currentTime + startTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          if (type === 'custom' && this.wave) {
+            osc.setPeriodicWave(this.wave);
+          } else {
+            osc.type = type === 'custom' ? 'triangle' : type;
+          }
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo !== null) {
+            osc.frequency.linearRampToValueAtTime(slideTo, now + duration);
+          }
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(gainVal, now + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        }
+
+        // スタートジングル（Cメジャー→C#メジャー→Cメジャー→駆け上がり）
+        playStartJingle() {
+          if (!this.enabled || !this.ctx) return;
+          this.stopSiren();
+          const notes = [
+            // [freq, start, dur]
+            [261.63, 0.00, 0.11], [523.25, 0.11, 0.11], [392.00, 0.22, 0.11], [329.63, 0.33, 0.11],
+            [523.25, 0.44, 0.07], [392.00, 0.51, 0.13], [329.63, 0.64, 0.20],
+
+            [277.18, 0.88, 0.11], [554.37, 0.99, 0.11], [415.30, 1.10, 0.11], [349.23, 1.21, 0.11],
+            [554.37, 1.32, 0.07], [415.30, 1.39, 0.13], [349.23, 1.52, 0.20],
+
+            [261.63, 1.76, 0.11], [523.25, 1.87, 0.11], [392.00, 1.98, 0.11], [329.63, 2.09, 0.11],
+            [523.25, 2.20, 0.07], [392.00, 2.27, 0.13], [329.63, 2.40, 0.18],
+
+            [329.63, 2.60, 0.08], [349.23, 2.68, 0.08], [369.99, 2.76, 0.12],
+            [369.99, 2.88, 0.08], [392.00, 2.96, 0.08], [415.30, 3.04, 0.12],
+            [415.30, 3.16, 0.08], [440.00, 3.24, 0.08], [493.88, 3.32, 0.12],
+            [523.25, 3.44, 0.26]
+          ];
+          const bass = [
+            [130.81, 0.00, 0.35], [130.81, 0.44, 0.35],
+            [138.59, 0.88, 0.35], [138.59, 1.32, 0.35],
+            [130.81, 1.76, 0.35], [130.81, 2.20, 0.35],
+            [196.00, 2.60, 0.26], [207.65, 2.88, 0.26], [220.00, 3.16, 0.26], [261.63, 3.44, 0.32]
+          ];
+          notes.forEach(([f, s, d]) => this.playTone(f, d, s, 0.08, 'custom'));
+          bass.forEach(([f, s, d]) => this.playTone(f, d, s, 0.07, 'triangle'));
+        }
+
+        // ワカワカ音（交互に音程が変化）
+        playWaka() {
+          if (!this.enabled || !this.ctx) return;
+          this.wakaToggle = !this.wakaToggle;
+          if (this.wakaToggle) {
+            this.playTone(300, 0.075, 0, 0.06, 'triangle', 490);
+          } else {
+            this.playTone(490, 0.075, 0, 0.06, 'triangle', 260);
+          }
+        }
+
+        playFruit() {
+          this.playTone(523, 0.08, 0.00, 0.09, 'custom', 784);
+          this.playTone(784, 0.12, 0.09, 0.09, 'custom', 1046);
+        }
+
+        playEatGhost(comboIndex) {
+          const base = 320 + comboIndex * 140;
+          this.playTone(base, 0.18, 0, 0.11, 'square', base * 2.1);
+        }
+
+        playDeath() {
+          this.stopSiren();
+          if (!this.enabled || !this.ctx) return;
+          for (let i = 0; i < 8; i++) {
+            const f = 520 - i * 48;
+            this.playTone(f, 0.10, i * 0.11, 0.08, 'sawtooth', f - 65);
+          }
+          this.playTone(150, 0.22, 0.90, 0.09, 'square', 90);
+        }
+
+        playStageClear() {
+          this.stopSiren();
+          const seq = [523, 659, 784, 659, 784, 1046];
+          seq.forEach((f, idx) => {
+            this.playTone(f, 0.12, idx * 0.11, 0.08, 'custom');
+          });
+        }
+
+        // 背景サイレン（残りドット数やイジケ状態で変化）
+        updateSiren(mode, dotsRatio) {
+          if (!this.enabled || !this.ctx || mode === null) {
+            this.stopSiren();
+            return;
+          }
+          if (!this.sirenOsc) {
+            this.sirenOsc = this.ctx.createOscillator();
+            this.sirenGain = this.ctx.createGain();
+            this.sirenOsc.type = 'triangle';
+            this.sirenGain.gain.value = 0.025;
+            this.sirenOsc.connect(this.sirenGain);
+            this.sirenGain.connect(this.ctx.destination);
+            this.sirenOsc.start();
+          }
+          const t = performance.now() / 1000;
+          if (mode === 'eyes') {
+            this.sirenOsc.frequency.setTargetAtTime(680 + Math.sin(t * 28) * 180, this.ctx.currentTime, 0.01);
+            this.sirenGain.gain.setTargetAtTime(0.032, this.ctx.currentTime, 0.02);
+          } else if (mode === 'fright') {
+            this.sirenOsc.frequency.setTargetAtTime(190 + Math.sin(t * 22) * 55, this.ctx.currentTime, 0.01);
+            this.sirenGain.gain.setTargetAtTime(0.038, this.ctx.currentTime, 0.02);
+          } else {
+            // 残りドットが少ないほど音程とテンポが上昇
+            const urgency = 1 - dotsRatio;
+            const base = 115 + urgency * 75;
+            const speed = 5.5 + urgency * 7.5;
+            this.sirenOsc.frequency.setTargetAtTime(base + Math.sin(t * speed) * 28, this.ctx.currentTime, 0.02);
+            this.sirenGain.gain.setTargetAtTime(0.022, this.ctx.currentTime, 0.03);
+          }
+        }
+
+        stopSiren() {
+          if (this.sirenOsc) {
+            try { this.sirenOsc.stop(); } catch (e) {}
+            try { this.sirenOsc.disconnect(); } catch (e) {}
+            this.sirenOsc = null;
+          }
+          if (this.sirenGain) {
+            try { this.sirenGain.disconnect(); } catch (e) {}
+            this.sirenGain = null;
+          }
+        }
+      }
+
+      const audio = new RetroAudio();
+
+      // ==========================================
+      // 3. ゲーム状態・DOM参照
+      // ==========================================
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+
+      const scoreEl = document.getElementById('scoreEl');
+      const highScoreEl = document.getElementById('highScoreEl');
+      const modeEl = document.getElementById('modeEl');
+      const levelEl = document.getElementById('levelEl');
+      const livesContainer = document.getElementById('livesContainer');
+      const fruitsContainer = document.getElementById('fruitsContainer');
+      const overlay = document.getElementById('overlay');
+      const overlayTitle = document.getElementById('overlayTitle');
+      const overlaySub = document.getElementById('overlaySub');
+      const btnStart = document.getElementById('btnStart');
+      const btnSound = document.getElementById('btnSound');
+      const soundIcon = document.getElementById('soundIcon');
+      const btnTargetViz = document.getElementById('btnTargetViz');
+      const btnInfo = document.getElementById('btnInfo');
+      const btnCloseInfo = document.getElementById('btnCloseInfo');
+      const infoPanel = document.getElementById('infoPanel');
+
+      let showTargetViz = false;
+      let tileSize = 16;
+
+      // 高スコア読み込み
+      let highScore = 0;
+      try {
+        highScore = parseInt(localStorage.getItem('dot_eater_1980_hi') || '0', 10) || 0;
+      } catch (e) {}
+      highScoreEl.textContent = highScore.toString().padStart(2, '0');
+
+      let gameState = 'title'; // 'title' | 'ready' | 'playing' | 'dying' | 'clear' | 'gameover'
+      let stateTimer = 0;
+      let freezeTimer = 0; // ゴースト撃破時のヒットストップ
+      let score = 0;
+      let lives = 3;
+      let level = 1;
+      let dotsRemaining = 0;
+      let totalDots = 0;
+      let dotsEaten = 0;
+      let maze = [];
+      let popups = []; // { x, y, text, color, timer }
+      let fruitActive = null; // { emoji, score, timer }
+      let fruitSpawned1 = false;
+      let fruitSpawned2 = false;
+
+      // グローバルAIモードタイマー（縄張り / 追跡）
+      let globalMode = 'scatter'; // 'scatter' | 'chase'
+      let modeScheduleIndex = 0;
+      let modeTimer = 0;
+      let frightTimer = 0;
+      let ghostCombo = 0;
+
+      // ステージごとのモード切替スケジュール（秒）
+      function getModeSchedule(lvl) {
+        if (lvl === 1) {
+          return [
+            { mode: 'scatter', dur: 7 }, { mode: 'chase', dur: 20 },
+            { mode: 'scatter', dur: 7 }, { mode: 'chase', dur: 20 },
+            { mode: 'scatter', dur: 5 }, { mode: 'chase', dur: 20 },
+            { mode: 'scatter', dur: 5 }, { mode: 'chase', dur: Infinity }
+          ];
+        }
+        return [
+          { mode: 'scatter', dur: 5 }, { mode: 'chase', dur: 20 },
+          { mode: 'scatter', dur: 5 }, { mode: 'chase', dur: 20 },
+          { mode: 'scatter', dur: 4 }, { mode: 'chase', dur: 20 },
+          { mode: 'scatter', dur: 0.1 }, { mode: 'chase', dur: Infinity }
+        ];
+      }
+
+      // プレイヤー（パックマン風）
+      const player = {
+        x: 13.5, y: 23,
+        dir: DIRS.left,
+        nextDir: DIRS.left,
+        speed: 6.2, // タイル/秒
+        eatPause: 0, // ドット取得時のわずかな減速タイマー
+        mouthPhase: 0,
+        deathPhase: 0
+      };
+
+      // 4匹のゴースト定義
+      let ghosts = [];
+
+      function createGhosts() {
+        return [
+          {
+            id: 'blinky', name: 'アカベエ', color: '#ff0000',
+            x: 13.5, y: 11, dir: DIRS.left,
+            scatterTarget: { x: 25, y: -2 },
+            state: 'normal', // 'normal' | 'fright' | 'eyes' | 'house'
+            releaseDots: 0, houseTimer: 0,
+            target: { x: 25, y: -2 }
+          },
+          {
+            id: 'pinky', name: 'ピンキー', color: '#ffb8ff',
+            x: 13.5, y: 14, dir: DIRS.down,
+            scatterTarget: { x: 2, y: -2 },
+            state: 'house',
+            releaseDots: 0, houseTimer: 1.0,
+            target: { x: 2, y: -2 }
+          },
+          {
+            id: 'inky', name: 'アオスケ', color: '#00ffff',
+            x: 11.5, y: 14, dir: DIRS.up,
+            scatterTarget: { x: 27, y: 32 },
+            state: 'house',
+            releaseDots: 25, houseTimer: 3.5,
+            target: { x: 27, y: 32 }
+          },
+          {
+            id: 'clyde', name: 'グズタ', color: '#ffb852',
+            x: 15.5, y: 14, dir: DIRS.up,
+            scatterTarget: { x: 0, y: 32 },
+            state: 'house',
+            releaseDots: 50, houseTimer: 6.5,
+            target: { x: 0, y: 32 }
+          }
+        ];
+      }
+
+      // ==========================================
+      // 4. 迷路・リサイズ・UI更新
+      // ==========================================
+      function resizeCanvas() {
+        const parentWidth = canvas.parentElement.clientWidth || 448;
+        tileSize = Math.floor(parentWidth / COLS);
+        if (tileSize < 8) tileSize = 8;
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = COLS * tileSize * dpr;
+        canvas.height = ROWS * tileSize * dpr;
+        canvas.style.width = (COLS * tileSize) + 'px';
+        canvas.style.height = (ROWS * tileSize) + 'px';
+        canvas.style.margin = '0 auto';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', resizeCanvas);
+
+      function buildMaze() {
+        maze = MAZE_TEMPLATE.map(row => row.split(''));
+        dotsRemaining = 0;
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            if (maze[r][c] === '.' || maze[r][c] === 'o') dotsRemaining++;
+          }
+        }
+        totalDots = dotsRemaining;
+        dotsEaten = 0;
+        fruitActive = null;
+        fruitSpawned1 = false;
+        fruitSpawned2 = false;
+      }
+
+      function getTile(col, row) {
+        if (row < 0 || row >= ROWS) return '#';
+        if (col < 0 || col >= COLS) return 'T'; // ワープトンネル外は通行可
+        return maze[row][col];
+      }
+
+      function isWalkableForPlayer(col, row) {
+        const t = getTile(col, row);
+        return t !== '#' && t !== '-';
+      }
+
+      function isWalkableForGhost(col, row, allowDoor = false) {
+        const t = getTile(col, row);
+        if (t === '#') return false;
+        if (t === '-' && !allowDoor) return false;
+        return true;
+      }
+
+      function updateHUD() {
+        scoreEl.textContent = score.toString().padStart(2, '0');
+        if (score > highScore) {
+          highScore = score;
+          highScoreEl.textContent = highScore.toString().padStart(2, '0');
+          try { localStorage.setItem('dot_eater_1980_hi', String(highScore)); } catch (e) {}
+        }
+        levelEl.textContent = String(level);
+        if (frightTimer > 0) {
+          modeEl.textContent = 'FRIGHT';
+          modeEl.className = 'text-cyan-300 mt-1 text-[9px]';
+        } else {
+          modeEl.textContent = globalMode.toUpperCase();
+          modeEl.className = globalMode === 'chase'
+            ? 'text-red-400 mt-1 text-[9px]'
+            : 'text-amber-300 mt-1 text-[9px]';
+        }
+
+        // 残機アイコン
+        livesContainer.innerHTML = '';
+        for (let i = 0; i < Math.max(0, lives - 1); i++) {
+          const icon = document.createElement('span');
+          icon.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 1-7.07 17.07L12 12l7.07-7.07A9.96 9.96 0 0 0 12 2z" fill="#ffff00" transform="rotate(25 12 12)"/></svg>`;
+          livesContainer.appendChild(icon);
+        }
+
+        // フルーツ履歴
+        fruitsContainer.innerHTML = '';
+        const startLvl = Math.max(1, level - 5);
+        for (let i = startLvl; i <= level; i++) {
+          const f = FRUITS[Math.min(i - 1, FRUITS.length - 1)];
+          const span = document.createElement('span');
+          span.className = 'text-sm leading-none';
+          span.textContent = f.emoji;
+          fruitsContainer.appendChild(span);
+        }
+      }
+
+      function addScore(pts, x = null, y = null, color = '#fff') {
+        score += pts;
+        if (x !== null && y !== null) {
+          popups.push({ x, y, text: String(pts), color, timer: 1.0 });
+        }
+        updateHUD();
+      }
+
+      function resetEntities() {
+        player.x = 13.5;
+        player.y = 23;
+        player.dir = DIRS.left;
+        player.nextDir = DIRS.left;
+        player.eatPause = 0;
+        player.mouthPhase = 0;
+        player.deathPhase = 0;
+
+        ghosts = createGhosts();
+        globalMode = 'scatter';
+        modeScheduleIndex = 0;
+        modeTimer = 0;
+        frightTimer = 0;
+        ghostCombo = 0;
+        freezeTimer = 0;
+        updateHUD();
+      }
+
+      function startNewGame() {
+        audio.init();
+        score = 0;
+        lives = 3;
+        level = 1;
+        popups = [];
+        buildMaze();
+        resetEntities();
+        overlay.classList.add('hidden');
+        gameState = 'ready';
+        stateTimer = 3.7;
+        audio.playStartJingle();
+      }
+
+      function startNextLevel() {
+        level++;
+        popups = [];
+        buildMaze();
+        resetEntities();
+        gameState = 'ready';
+        stateTimer = 2.0;
+      }
+
+      // ==========================================
+      // 5. ゴーストAI（1980年アーケード仕様）
+      // ==========================================
+      function computeGhostTarget(g) {
+        if (g.state === 'eyes') {
+          return { x: 13.5, y: 11 }; // 巣の入口へ戻る
+        }
+        if (globalMode === 'scatter') {
+          // クルーズ・エルロイ：アカベエは残りドットが少なくなると縄張り中でも追う
+          if (g.id === 'blinky' && dotsRemaining <= 20) {
+            return { x: Math.round(player.x), y: Math.round(player.y) };
+          }
+          return g.scatterTarget;
+        }
+
+        const px = Math.round(player.x);
+        const py = Math.round(player.y);
+
+        if (g.id === 'blinky') {
+          return { x: px, y: py };
+        }
+        if (g.id === 'pinky') {
+          // 4マス先を狙う。上向きのとき左にも4マスズレる有名なバグを再現！
+          if (player.dir === DIRS.up) {
+            return { x: px - 4, y: py - 4 };
+          }
+          return { x: px + player.dir.x * 4, y: py + player.dir.y * 4 };
+        }
+        if (g.id === 'inky') {
+          // プレイヤーの2マス先（上向き時は2マス左もズレる）とアカベエのベクトルを2倍
+          let pivotX = px + player.dir.x * 2;
+          let pivotY = py + player.dir.y * 2;
+          if (player.dir === DIRS.up) pivotX -= 2;
+          const blinky = ghosts[0];
+          const bx = Math.round(blinky.x);
+          const by = Math.round(blinky.y);
+          return {
+            x: bx + (pivotX - bx) * 2,
+            y: by + (pivotY - by) * 2
+          };
+        }
+        if (g.id === 'clyde') {
+          // 8マス以上なら追い、8マス未満なら自分のコーナーへ戻る
+          const dist = Math.hypot(g.x - player.x, g.y - player.y);
+          if (dist >= 8) {
+            return { x: px, y: py };
+          }
+          return g.scatterTarget;
+        }
+        return { x: px, y: py };
+      }
+
+      function chooseNextGhostDir(g, tileX, tileY) {
+        const allowDoor = (g.state === 'eyes');
+        const candidates = [];
+
+        for (const d of DIR_ORDER) {
+          if (isOpposite(d, g.dir)) continue; // 原則逆走禁止
+          const nx = tileX + d.x;
+          const ny = tileY + d.y;
+          if (!isWalkableForGhost(nx, ny, allowDoor)) continue;
+
+          // 通常時のノーアップゾーン（上方向禁止）
+          if (g.state === 'normal' && d === DIRS.up && NO_UP_ZONES.has(`${tileX},${tileY}`)) {
+            continue;
+          }
+          candidates.push(d);
+        }
+
+        if (candidates.length === 0) {
+          // 行き止まり時は反転
+          return DIR_ORDER.find(d => isOpposite(d, g.dir)) || DIRS.left;
+        }
+
+        // イジケ状態はランダム選択
+        if (g.state === 'fright') {
+          return candidates[Math.floor(Math.random() * candidates.length)];
+        }
+
+        const target = computeGhostTarget(g);
+        g.target = target;
+
+        let bestDir = candidates[0];
+        let bestDist = Infinity;
+        for (const d of candidates) {
+          const nx = tileX + d.x;
+          const ny = tileY + d.y;
+          const distSq = (nx - target.x) ** 2 + (ny - target.y) ** 2;
+          if (distSq < bestDist) {
+            bestDist = distSq;
+            bestDir = d;
+          }
+        }
+        return bestDir;
+      }
+
+      function reverseAllActiveGhosts() {
+        for (const g of ghosts) {
+          if (g.state === 'normal' || g.state === 'fright') {
+            const rev = DIR_ORDER.find(d => isOpposite(d, g.dir));
+            if (rev) g.dir = rev;
+          }
+        }
+      }
+
+      function getGhostSpeed(g) {
+        const base = Math.min(7.1, 5.7 + (level - 1) * 0.22);
+        const col = Math.round(g.x);
+        const row = Math.round(g.y);
+        const inTunnel = (row === 14 && (col <= 5 || col >= 22));
+
+        if (g.state === 'eyes') return 11.5;
+        if (inTunnel) return base * 0.52; // トンネル減速
+        if (g.state === 'fright') return base * 0.58;
+
+        // アカベエのクルーズ・エルロイ加速
+        if (g.id === 'blinky') {
+          if (dotsRemaining <= 10) return base * 1.13;
+          if (dotsRemaining <= 20) return base * 1.06;
+        }
+        return base;
+      }
+
+      // ==========================================
+      // 6. 更新ループ
+      // ==========================================
+      function updatePlayer(dt) {
+        if (player.eatPause > 0) {
+          player.eatPause -= dt;
+          return;
+        }
+
+        const speed = player.speed * (level >= 5 ? 1.03 : 1.0);
+        const moveDist = speed * dt;
+
+        // 進行方向の中心に近いかどうか
+        const cx = Math.round(player.x);
+        const cy = Math.round(player.y);
+        const nearCenter = Math.abs(player.x - cx) < 0.18 && Math.abs(player.y - cy) < 0.18;
+
+        // 先行入力による滑らかなコーナーリング
+        if (player.nextDir !== player.dir) {
+          if (isOpposite(player.nextDir, player.dir)) {
+            player.dir = player.nextDir;
+          } else if (nearCenter && isWalkableForPlayer(cx + player.nextDir.x, cy + player.nextDir.y)) {
+            player.x = cx;
+            player.y = cy;
+            player.dir = player.nextDir;
+          }
+        }
+
+        let nx = player.x + player.dir.x * moveDist;
+        let ny = player.y + player.dir.y * moveDist;
+
+        // 次のタイルの壁判定
+        const aheadX = Math.floor(nx + 0.5 + player.dir.x * 0.45);
+        const aheadY = Math.floor(ny + 0.5 + player.dir.y * 0.45);
+
+        if (isWalkableForPlayer(aheadX, aheadY)) {
+          player.x = nx;
+          player.y = ny;
+          player.mouthPhase += dt * 16;
+        } else {
+          player.x = cx;
+          player.y = cy;
+        }
+
+        // 左右ワープトンネル
+        if (player.x < -0.5) player.x = COLS - 0.5;
+        if (player.x > COLS - 0.5) player.x = -0.5;
+
+        // ドット・パワーエサ取得判定
+        const tx = Math.round(player.x);
+        const ty = Math.round(player.y);
+        if (ty >= 0 && ty < ROWS && tx >= 0 && tx < COLS) {
+          const cell = maze[ty][tx];
+          if (cell === '.') {
+            maze[ty][tx] = ' ';
+            dotsRemaining--;
+            dotsEaten++;
+            addScore(10);
+            player.eatPause = 0.016; // 約1フレームの減速感
+            audio.playWaka();
+            checkFruitSpawn();
+          } else if (cell === 'o') {
+            maze[ty][tx] = ' ';
+            dotsRemaining--;
+            dotsEaten++;
+            addScore(50);
+            player.eatPause = 0.048; // 約3フレームの減速感
+            activateFrightMode();
+            audio.playWaka();
+            checkFruitSpawn();
+          }
+        }
+
+        // ボーナスフルーツ取得判定
+        if (fruitActive && Math.hypot(player.x - 13.5, player.y - 17) < 0.7) {
+          addScore(fruitActive.score, 13.5, 17, '#38bdf8');
+          audio.playFruit();
+          fruitActive = null;
+        }
+
+        // クリア判定
+        if (dotsRemaining <= 0) {
+          gameState = 'clear';
+          stateTimer = 2.4;
+          audio.playStageClear();
+        }
+      }
+
+      function checkFruitSpawn() {
+        const fruitData = FRUITS[Math.min(level - 1, FRUITS.length - 1)];
+        if (!fruitSpawned1 && dotsEaten >= 70) {
+          fruitSpawned1 = true;
+          fruitActive = { ...fruitData, timer: 9.5 };
+        } else if (!fruitSpawned2 && dotsEaten >= 170) {
+          fruitSpawned2 = true;
+          fruitActive = { ...fruitData, timer: 9.5 };
+        }
+      }
+
+      function activateFrightMode() {
+        const dur = Math.max(0.8, 6.5 - (level - 1) * 0.75);
+        frightTimer = dur;
+        ghostCombo = 0;
+        for (const g of ghosts) {
+          if (g.state === 'normal') {
+            g.state = 'fright';
+            const rev = DIR_ORDER.find(d => isOpposite(d, g.dir));
+            if (rev) g.dir = rev;
+          }
+        }
+        updateHUD();
+      }
+
+      function updateGhosts(dt) {
+        let anyEyes = false;
+
+        for (const g of ghosts) {
+          // ゴーストハウス内で待機
+          if (g.state === 'house') {
+            g.houseTimer -= dt;
+            g.y = 14 + Math.sin(performance.now() / 180 + g.releaseDots) * 0.28;
+            if (g.houseTimer <= 0 && dotsEaten >= Math.min(g.releaseDots, Math.floor(totalDots * 0.35))) {
+              // 出口へ向けて移動
+              g.x = 13.5;
+              g.y -= dt * 3.5;
+              if (g.y <= 11) {
+                g.y = 11;
+                g.dir = DIRS.left;
+                g.state = frightTimer > 0 ? 'fright' : 'normal';
+              }
+            }
+            continue;
+          }
+
+          if (g.state === 'eyes') anyEyes = true;
+
+          const speed = getGhostSpeed(g);
+          const dist = speed * dt;
+          const prevX = g.x;
+          const prevY = g.y;
+          g.x += g.dir.x * dist;
+          g.y += g.dir.y * dist;
+
+          // ワープトンネル
+          if (g.x < -0.5) g.x = COLS - 0.5;
+          if (g.x > COLS - 0.5) g.x = -0.5;
+
+          // 目玉が巣の入口に到着したら復活
+          if (g.state === 'eyes' && Math.hypot(g.x - 13.5, g.y - 11) < 0.45) {
+            g.x = 13.5;
+            g.y = 11;
+            g.state = 'normal';
+            g.dir = DIRS.left;
+          }
+
+          // タイル中心を通過した瞬間に次の方向を判断
+          const tileX = Math.round(g.x);
+          const tileY = Math.round(g.y);
+          const crossedCenter =
+            (g.dir.x > 0 && prevX < tileX && g.x >= tileX) ||
+            (g.dir.x < 0 && prevX > tileX && g.x <= tileX) ||
+            (g.dir.y > 0 && prevY < tileY && g.y >= tileY) ||
+            (g.dir.y < 0 && prevY > tileY && g.y <= tileY);
+
+          if (crossedCenter && tileX >= 0 && tileX < COLS && tileY >= 0 && tileY < ROWS) {
+            g.x = tileX;
+            g.y = tileY;
+            g.dir = chooseNextGhostDir(g, tileX, tileY);
+          } else {
+            // 可視化用にターゲットを常に最新化
+            g.target = computeGhostTarget(g);
+          }
+
+          // プレイヤーとの衝突判定
+          if (Math.hypot(g.x - player.x, g.y - player.y) < 0.62) {
+            if (g.state === 'fright') {
+              g.state = 'eyes';
+              const pts = 200 * (2 ** ghostCombo);
+              ghostCombo = Math.min(3, ghostCombo + 1);
+              addScore(pts, g.x, g.y, '#00ffff');
+              audio.playEatGhost(ghostCombo - 1);
+              freezeTimer = 0.45;
+            } else if (g.state === 'normal') {
+              gameState = 'dying';
+              stateTimer = 1.4;
+              player.deathPhase = 0;
+              audio.playDeath();
+              return;
+            }
+          }
+        }
+
+        // サイレン音の更新
+        if (anyEyes) {
+          audio.updateSiren('eyes', dotsRemaining / Math.max(1, totalDots));
+        } else if (frightTimer > 0) {
+          audio.updateSiren('fright', dotsRemaining / Math.max(1, totalDots));
+        } else {
+          audio.updateSiren('normal', dotsRemaining / Math.max(1, totalDots));
+        }
+      }
+
+      function update(dt) {
+        // ポップアップスコアの更新
+        for (let i = popups.length - 1; i >= 0; i--) {
+          popups[i].timer -= dt;
+          popups[i].y -= dt * 0.6;
+          if (popups[i].timer <= 0) popups.splice(i, 1);
+        }
+
+        if (gameState === 'ready') {
+          stateTimer -= dt;
+          if (stateTimer <= 0) {
+            gameState = 'playing';
+          }
+          return;
+        }
+
+        if (gameState === 'dying') {
+          stateTimer -= dt;
+          player.deathPhase = Math.min(1, 1 - stateTimer / 1.4);
+          if (stateTimer <= 0) {
+            lives--;
+            if (lives <= 0) {
+              gameState = 'gameover';
+              updateHUD();
+              overlayTitle.textContent = 'GAME OVER';
+              overlaySub.innerHTML = `SCORE: <span class="text-yellow-300 font-bold">${score}</span><br>HIGH SCORE: <span class="text-red-400 font-bold">${highScore}</span>`;
+              btnStart.textContent = 'RETRY';
+              overlay.classList.remove('hidden');
+            } else {
+              resetEntities();
+              gameState = 'ready';
+              stateTimer = 1.8;
+            }
+          }
+          return;
+        }
+
+        if (gameState === 'clear') {
+          stateTimer -= dt;
+          if (stateTimer <= 0) {
+            startNextLevel();
+          }
+          return;
+        }
+
+        if (gameState !== 'playing') return;
+
+        if (freezeTimer > 0) {
+          freezeTimer -= dt;
+          return;
+        }
+
+        // ボーナスフルーツタイマー
+        if (fruitActive) {
+          fruitActive.timer -= dt;
+          if (fruitActive.timer <= 0) fruitActive = null;
+        }
+
+        // イジケタイマー or 縄張り/追跡タイマー
+        if (frightTimer > 0) {
+          frightTimer -= dt;
+          if (frightTimer <= 0) {
+            frightTimer = 0;
+            for (const g of ghosts) {
+              if (g.state === 'fright') g.state = 'normal';
+            }
+            updateHUD();
+          }
+        } else {
+          const schedule = getModeSchedule(level);
+          const current = schedule[modeScheduleIndex] || schedule[schedule.length - 1];
+          modeTimer += dt;
+          if (modeTimer >= current.dur && modeScheduleIndex < schedule.length - 1) {
+            modeTimer = 0;
+            modeScheduleIndex++;
+            globalMode = schedule[modeScheduleIndex].mode;
+            reverseAllActiveGhosts();
+            updateHUD();
+          }
+        }
+
+        updatePlayer(dt);
+        updateGhosts(dt);
+      }
+
+      // ==========================================
+      // 7. 描画ループ
+      // ==========================================
+      function drawMaze() {
+        const ts = tileSize;
+        const flashWall = (gameState === 'clear' && Math.floor(performance.now() / 180) % 2 === 0);
+
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const cell = maze[r][c];
+            const px = c * ts;
+            const py = r * ts;
+
+            if (cell === '#') {
+              ctx.fillStyle = flashWall ? '#e2e8f0' : '#0f1759';
+              ctx.fillRect(px + 1, py + 1, ts - 2, ts - 2);
+              ctx.strokeStyle = flashWall ? '#ffffff' : '#2563eb';
+              ctx.lineWidth = Math.max(1.2, ts * 0.12);
+              ctx.strokeRect(px + 1.5, py + 1.5, ts - 3, ts - 3);
+            } else if (cell === '-') {
+              ctx.fillStyle = '#ffb8ff';
+              ctx.fillRect(px, py + ts * 0.38, ts, ts * 0.24);
+            } else if (cell === '.') {
+              ctx.fillStyle = '#ffb8ae';
+              const dotR = Math.max(1.8, ts * 0.13);
+              ctx.beginPath();
+              ctx.arc(px + ts / 2, py + ts / 2, dotR, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (cell === 'o') {
+              // パワーエサ（点滅）
+              if (Math.floor(performance.now() / 180) % 2 === 0 || gameState === 'title') {
+                ctx.fillStyle = '#ffb8ae';
+                ctx.beginPath();
+                ctx.arc(px + ts / 2, py + ts / 2, ts * 0.32, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+          }
+        }
+
+        // AI可視化モード時のノーアップゾーン表示
+        if (showTargetViz) {
+          ctx.strokeStyle = 'rgba(239, 68, 68, 0.85)';
+          ctx.lineWidth = 2;
+          NO_UP_ZONES.forEach(key => {
+            const [c, r] = key.split(',').map(Number);
+            ctx.strokeRect(c * ts + 2, r * ts + 2, ts - 4, ts - 4);
+            ctx.beginPath();
+            ctx.moveTo(c * ts + ts / 2, r * ts + ts * 0.8);
+            ctx.lineTo(c * ts + ts / 2, r * ts + ts * 0.2);
+            ctx.stroke();
+          });
+        }
+      }
+
+      function drawTargetViz() {
+        if (!showTargetViz) return;
+        const ts = tileSize;
+        for (const g of ghosts) {
+          if (g.state === 'house' || g.state === 'fright') continue;
+          const tx = Math.max(0, Math.min(COLS - 1, g.target.x));
+          const ty = Math.max(0, Math.min(ROWS - 1, g.target.y));
+          const gx = (g.x + 0.5) * ts;
+          const gy = (g.y + 0.5) * ts;
+          const cx = (tx + 0.5) * ts;
+          const cy = (ty + 0.5) * ts;
+
+          ctx.save();
+          ctx.strokeStyle = g.color;
+          ctx.globalAlpha = 0.5;
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(gx, gy);
+          ctx.lineTo(cx, cy);
+          ctx.stroke();
+
+          ctx.setLineDash([]);
+          ctx.globalAlpha = 0.9;
+          ctx.fillStyle = g.color;
+          ctx.fillRect(cx - ts * 0.28, cy - ts * 0.28, ts * 0.56, ts * 0.56);
+          ctx.restore();
+        }
+      }
+
+      function drawPlayer() {
+        const ts = tileSize;
+        const cx = (player.x + 0.5) * ts;
+        const cy = (player.y + 0.5) * ts;
+        const r = ts * 0.44;
+
+        let angleOffset = 0;
+        if (player.dir === DIRS.right) angleOffset = 0;
+        if (player.dir === DIRS.down)  angleOffset = Math.PI / 2;
+        if (player.dir === DIRS.left)  angleOffset = Math.PI;
+        if (player.dir === DIRS.up)    angleOffset = -Math.PI / 2;
+
+        ctx.fillStyle = '#ffff00';
+        ctx.beginPath();
+        if (gameState === 'dying') {
+          const spread = Math.PI * player.deathPhase;
+          if (player.deathPhase < 0.98) {
+            ctx.arc(cx, cy, r, -Math.PI / 2 + spread, 1.5 * Math.PI - spread);
+            ctx.lineTo(cx, cy);
+            ctx.fill();
+          }
+        } else {
+          const mouth = Math.abs(Math.sin(player.mouthPhase)) * 0.65;
+          ctx.arc(cx, cy, r, angleOffset + mouth, angleOffset + Math.PI * 2 - mouth);
+          ctx.lineTo(cx, cy);
+          ctx.fill();
+        }
+      }
+
+      function drawGhosts() {
+        const ts = tileSize;
+        const isBlink = frightTimer > 0 && frightTimer < 2.2 && Math.floor(performance.now() / 140) % 2 === 0;
+
+        for (const g of ghosts) {
+          const cx = (g.x + 0.5) * ts;
+          const cy = (g.y + 0.5) * ts;
+          const r = ts * 0.44;
+
+          if (g.state !== 'eyes') {
+            if (g.state === 'fright') {
+              ctx.fillStyle = isBlink ? '#f8fafc' : '#1e3aff';
+            } else {
+              ctx.fillStyle = g.color;
+            }
+
+            // ゴースト胴体
+            ctx.beginPath();
+            ctx.arc(cx, cy - r * 0.1, r, Math.PI, 0, false);
+            ctx.lineTo(cx + r, cy + r * 0.85);
+            const wave = Math.sin(performance.now() / 90) * 1.5;
+            ctx.lineTo(cx + r * 0.5, cy + r * 0.55 + wave);
+            ctx.lineTo(cx, cy + r * 0.85);
+            ctx.lineTo(cx - r * 0.5, cy + r * 0.55 - wave);
+            ctx.lineTo(cx - r, cy + r * 0.85);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          // 目
+          if (g.state === 'fright') {
+            ctx.fillStyle = isBlink ? '#ff2222' : '#ffcccc';
+            ctx.beginPath();
+            ctx.arc(cx - r * 0.35, cy - r * 0.1, r * 0.16, 0, Math.PI * 2);
+            ctx.arc(cx + r * 0.35, cy - r * 0.1, r * 0.16, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            const lookX = g.dir.x * r * 0.18;
+            const lookY = g.dir.y * r * 0.18;
+            // 白目
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(cx - r * 0.35, cy - r * 0.15, r * 0.25, 0, Math.PI * 2);
+            ctx.arc(cx + r * 0.35, cy - r * 0.15, r * 0.25, 0, Math.PI * 2);
+            ctx.fill();
+            // 瞳
+            ctx.fillStyle = '#1d4ed8';
+            ctx.beginPath();
+            ctx.arc(cx - r * 0.35 + lookX, cy - r * 0.15 + lookY, r * 0.13, 0, Math.PI * 2);
+            ctx.arc(cx + r * 0.35 + lookX, cy - r * 0.15 + lookY, r * 0.13, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      function drawFruitAndPopups() {
+        const ts = tileSize;
+        if (fruitActive) {
+          ctx.font = `${Math.floor(ts * 0.9)}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(fruitActive.emoji, 14 * ts, 17.5 * ts);
+        }
+
+        if (gameState === 'ready') {
+          ctx.fillStyle = '#ffff00';
+          ctx.font = `bold ${Math.max(10, Math.floor(ts * 0.72))}px "Press Start 2P", monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('READY!', 14 * ts, 17.5 * ts);
+        }
+
+        for (const p of popups) {
+          ctx.fillStyle = p.color;
+          ctx.font = `bold ${Math.max(9, Math.floor(ts * 0.58))}px "Press Start 2P", monospace`;
+          ctx.textAlign = 'center';
+          ctx.fillText(p.text, (p.x + 0.5) * ts, (p.y + 0.5) * ts);
+        }
+      }
+
+      function render() {
+        ctx.clearRect(0, 0, COLS * tileSize, ROWS * tileSize);
+        drawMaze();
+        drawTargetViz();
+        drawFruitAndPopups();
+        if (gameState !== 'clear') drawGhosts();
+        drawPlayer();
+      }
+
+      // メインループ
+      let lastTime = 0;
+      function loop(timestamp) {
+        if (!lastTime) lastTime = timestamp;
+        const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+        lastTime = timestamp;
+
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      // ==========================================
+      // 8. 入力ハンドリング（キーボード・タッチ・UI）
+      // ==========================================
+      function setDirection(dirName) {
+        audio.init();
+        if (DIRS[dirName]) {
+          player.nextDir = DIRS[dirName];
+        }
+      }
+
+      window.addEventListener('keydown', (e) => {
+        const map = {
+          ArrowUp: 'up',    KeyW: 'up',
+          ArrowDown: 'down', KeyS: 'down',
+          ArrowLeft: 'left', KeyA: 'left',
+          ArrowRight: 'right', KeyD: 'right'
+        };
+        if (map[e.code]) {
+          e.preventDefault();
+          setDirection(map[e.code]);
+        }
+      });
+
+      // スマホ用十字キー
+      document.querySelectorAll('.dpad-btn').forEach(btn => {
+        const dir = btn.dataset.dir;
+        btn.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          btn.classList.add('active');
+          setDirection(dir);
+        }, { passive: false });
+        btn.addEventListener('touchend', () => btn.classList.remove('active'));
+        btn.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          setDirection(dir);
+        });
+      });
+
+      // キャンバス上でのスワイプ操作
+      let touchStartX = 0;
+      let touchStartY = 0;
+      canvas.addEventListener('touchstart', (e) => {
+        if (e.touches.length > 0) {
+          touchStartX = e.touches[0].clientX;
+          touchStartY = e.touches[0].clientY;
+        }
+      }, { passive: true });
+      canvas.addEventListener('touchend', (e) => {
+        if (e.changedTouches.length > 0) {
+          const dx = e.changedTouches[0].clientX - touchStartX;
+          const dy = e.changedTouches[0].clientY - touchStartY;
+          if (Math.max(Math.abs(dx), Math.abs(dy)) > 18) {
+            if (Math.abs(dx) > Math.abs(dy)) {
+              setDirection(dx > 0 ? 'right' : 'left');
+            } else {
+              setDirection(dy > 0 ? 'down' : 'up');
+            }
+          }
+        }
+      }, { passive: true });
+
+      // ボタン類
+      btnStart.addEventListener('click', startNewGame);
+
+      btnSound.addEventListener('click', () => {
+        audio.init();
+        const next = !audio.enabled;
+        audio.setEnabled(next);
+        btnSound.dataset.active = String(next);
+        soundIcon.textContent = next ? '🔊' : '🔇';
+      });
+
+      btnTargetViz.addEventListener('click', () => {
+        showTargetViz = !showTargetViz;
+        btnTargetViz.dataset.active = String(showTargetViz);
+      });
+
+      btnInfo.addEventListener('click', () => {
+        infoPanel.classList.toggle('hidden');
+      });
+      btnCloseInfo.addEventListener('click', () => {
+        infoPanel.classList.add('hidden');
+      });
+
+      // 初期化
+      window.onload = () => {
+        resizeCanvas();
+        buildMaze();
+        resetEntities();
+        requestAnimationFrame(loop);
+      };
+    })();
+  </script>
+</body>
+</html>
+```
